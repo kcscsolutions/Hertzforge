@@ -651,6 +651,8 @@ def test_the_governing_frequency_of_a_test_with_the_fields_shape_is_the_first(mo
         monkeypatch.setattr(type(pair), 'damage_ratio',
                             property(lambda _self, nudged=nudged: nudged))
         assert pair.governs == pair.frequency[0], at
+        # and the trade it names is the one at that frequency
+        assert pair.compression().asd_factor == pair.exaggeration[0]
 
 
 def test_the_governing_frequency_is_where_the_test_is_thinnest():
