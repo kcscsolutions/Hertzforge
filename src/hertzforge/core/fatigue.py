@@ -255,6 +255,9 @@ CAP = {'asd': 4.0, 'rms': 2.0}
 #: so a fine grid at a high Q is never held against every frequency
 CHUNK = 16
 
+#: damage ratios this close, relatively, are one ratio (`Equivalence.governs`)
+_TIE = 1e-9
+
 #: the quadrature grid Rice's peak distribution is integrated on, in
 #: standard deviations: u^b exp(-u^2 / 2) peaks at sqrt(b + 1), at most
 #: 5.1 in `B_RANGE`, and is negligible long before 40
@@ -1254,9 +1257,12 @@ class Equivalence:
     @property
     def governs(self) -> float:
         """The natural frequency where the test's FDS falls furthest
-        below the field's (or stands least above it), Hz."""
+        below the field's (or stands least above it), Hz. Where several
+        tie to nine digits, as all do for a test with the field's own
+        shape, the first of them: which is least in the last bit differs
+        from one platform's math library to another's."""
         ratio = np.where(self._judged, self.damage_ratio, np.inf)
-        return float(self.frequency[int(np.argmin(ratio))])
+        return float(self.frequency[int(np.flatnonzero(ratio <= ratio.min() * (1.0 + _TIE))[0])])
 
     @property
     def least_ratio(self) -> float:

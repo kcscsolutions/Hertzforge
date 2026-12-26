@@ -1,0 +1,49 @@
+# A temporary probe, on its own branch only: the tests that failed on Linux alone, in full,
+# and what is hashed of the reports issued before, kept to compare with another platform.
+name: probe
+
+on:
+  push:
+    branches: ['probe/**']
+
+jobs:
+  linux-only:
+    name: the tests that failed on Linux, and what the report pages hash
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -e '.[mcp,tdms]' pytest pytest-xdist pytest-cov jsonschema
+      - run: pip install 'escdf @ git+https://github.com/sandialabs/Engineering-Sciences-Common-Data-Format.git'
+      - run: bash scripts/fetch_testdata.sh
+      - name: What is hashed, the run reports and the skew reading
+        run: |
+          set +e
+          python probe_dump.py dump 2>&1 | grep -v "written$" | tail -60
+          grep -m2 -i "model name\|flags" /proc/cpuinfo | cut -c1-400
+          fc-match sans-serif; fc-match Helvetica; fc-match Arial; fc-match system-ui
+          tar czf dump.tgz dump && ls -la dump.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dump
+          path: dump.tgz
+      - name: The tests fixed since the last run
+        if: ${{ !cancelled() }}
+        env:
+          MALLOC_ARENA_MAX: '2'
+        run: |
+          set +e
+          python -m pytest tests/test_damaged_files.py tests/test_reader_memory.py tests/test_escdf_objects.py tests/test_fatigue.py tests/service/test_stopping.py tests/service/test_seeds.py tests/service/test_operations_alone.py tests/service/test_specify_record_edges.py -q -n 4 -rf --tb=short -p no:cacheprovider 2>&1 | grep -v "^>> " | tail -40
+      - name: The tests not yet fixed
+        if: ${{ !cancelled() }}
+        env:
+          MALLOC_ARENA_MAX: '2'
+        run: |
+          set +e
+          python -m pytest tests/test_screening_skew.py tests/test_derivation_report.py tests/test_report_issue_form.py tests/test_report_run_judgments.py -q -n 4 -rf --tb=short -p no:cacheprovider 2>&1 | grep -v "^>> " | tail -150

@@ -33,6 +33,17 @@ def held() -> int:
     """The most memory this process has held, in bytes; 0 where the system
     does not say. The library keeps what a file made it take, so the most it
     held is close to what it holds."""
+    if sys.platform == 'linux':
+        # not `getrusage`: on Linux its figure carries over the most the process that
+        # started this one had held, gigabytes for one started by a large program
+        try:
+            with open('/proc/self/status', encoding='ascii') as status:
+                for line in status:
+                    if line.startswith('VmHWM:'):
+                        return int(line.split()[1]) * 1024
+        except (OSError, ValueError, IndexError):
+            pass
+        return 0
     try:
         import resource
     except ImportError:
