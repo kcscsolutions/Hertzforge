@@ -2158,8 +2158,14 @@ does not list them: they are written to a CSV file beside the page, under its ba
 names that file and gives its SHA-256, and `files` has its path (absent where there is none).
 `report.issue`'s `record` writes the same file beside the PDF. An issued report that has changed since is refused: a change after issue is an
 amendment. What is compared leaves out the page's line on the last check of the files and its line
-on the program and the project file, so checking again or saving the project is not a change. It
-leaves out as well a text block with `unrecorded` true, which says what nobody is on record for.
+on the program and the project file, so checking again or saving the project is not a change. It is
+what the page says and not how it is drawn, and each computed number of a figure to one part in a
+million of itself (one under a billionth of the largest in its series is nothing), so a report issued
+on one kind of computer is written again on another whose last digits differ. A number written in a
+text or a table is compared as written. An issue record that names no `form` was made by an earlier
+Hertzforge and is of the page as then drawn, to the last digit: a kind of computer that gives another
+last digit refuses it, and the refusal says so. For such a record alone, a text block with `unrecorded`
+true, which says what nobody is on record for, is left out as well.
 
 Accepting or discarding a drafted finding (`project.accept_finding`), accepting the chronology
 (`project.accept_chronology`) and writing a finding's fact, approval, disposition or status
