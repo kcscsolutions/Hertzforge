@@ -136,6 +136,11 @@ jobs:
         env:
           SCOPE: ${{ matrix.python-version == '3.14'
                      && '--cov=hertzforge --cov-report=' || '--ignore=tests/service' }}
+          # glibc gives each thread that allocates an arena of its own and keeps what
+          # each was freed. The service's work runs on threads, so a test worker held
+          # 2.3 to 4.6 GB where it holds 1.8 to 2.7 with two arenas, and four of them
+          # ran a 16 GB runner out of memory. No effect off Linux.
+          MALLOC_ARENA_MAX: '2'
         run: python -m pytest tests -q -n auto --durations=20 -m "not slow and not timing" $SCOPE
       - name: Coverage
         if: matrix.python-version == '3.14'
@@ -205,6 +210,10 @@ jobs:
       - name: Fetch the plate test data at the release the core came from
         run: bash scripts/fetch_testdata.sh
       - name: Test
+        env:
+          # as in the package job: two allocator arenas a process, so that four
+          # workers stay inside a hosted runner's 16 GB
+          MALLOC_ARENA_MAX: '2'
         run: python -m pytest tests/service -q -n 4 --dist loadgroup -m "not timing"
       - name: Test the timing tests, one at a time
         # Tests marked `timing` assert a wall-clock bound (event-loop latency),
