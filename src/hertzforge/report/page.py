@@ -89,10 +89,7 @@ body.marked::after { content: ""; display: block; height: 2.4rem; }
    measure instead. */
 body { margin: 0 auto; padding: 2rem 1.5rem 4rem;
        background: var(--paper); color: var(--ink);
-       /* the last two before any sans-serif: where neither of the first is installed, the
-          one a system picks can be a tenth wider, and a sheet said to fit a page runs a
-          line over (`one_page`, whose letter widths are these fonts') */
-       font: 16px/1.55 -apple-system, "Segoe UI", "Liberation Sans", Arial, sans-serif; }
+       font: 16px/1.55 -apple-system, "Segoe UI", sans-serif; }
 .text { max-width: 900px; }
 h1 { font-size: 1.6rem; border-bottom: 1px solid var(--line);
      padding-bottom: .4rem; }

@@ -1,16 +1,61 @@
-# A temporary probe, on its own branch only: the tests that failed on Linux alone, and every piece
-# of one sheet as a browser lays it out, to compare with another platform.
+# A temporary probe, on its own branch only: CI's two Python jobs as ci.yml runs them,
+# with a log of the runner's memory and the failures printed in full.
 name: probe
 
 on:
   push:
     branches: ['probe/**']
 
+env:
+  LOGGER: |
+    ( set +e +o pipefail; t0=$(date +%s); while true; do
+        echo "MEM t=$(( $(date +%s) - t0 )) $(free -m | awk 'NR==2{print "used="$3" avail="$7}') swapfree=$(awk '/^SwapFree/{print int($2/1024)}' /proc/meminfo) $(ps -eo rss,comm --sort=-rss | awk '$2=="python"{n++; s+=$1; if(n<=9) l=l" "int($1/1024)} END{print "python="n" sum="int(s/1024)" top:"l}')"
+        sleep 20
+      done ) &
+  SHOW: |
+    tail -4 out.txt; echo "---- failed:"; grep -E "^(FAILED|ERROR) " out.txt | cut -c1-600
+    echo "---- how:"; sed -n '/^=\+ FAILURES =\+$/,/short test summary/p' out.txt | head -500
+
 jobs:
-  linux-only:
-    name: the sheet piece by piece, and the tests that failed on Linux
+  analysis:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: 'analysis as ci.yml runs it (two arenas)', arenas: '2'}
+    name: ${{ matrix.name }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install the package and its test tools
+        run: pip install -e '.[mcp,tdms]' pytest pytest-xdist jsonschema
+      - name: Fetch the plate test data at the release the core came from
+        run: bash scripts/fetch_testdata.sh
+      - name: Test
+        run: |
+          if [ -n "${{ matrix.arenas }}" ]; then export MALLOC_ARENA_MAX=${{ matrix.arenas }}; fi
+          eval "$LOGGER"
+          set +e
+          python -m pytest tests/service -q -n 4 --dist loadgroup -m "not timing" -rf --tb=short > out.txt 2>&1; code=$?
+          eval "$SHOW"; exit $code
+      - name: Test the timing tests, one at a time
+        if: ${{ !cancelled() }}
+        run: python -m pytest tests/service -q -m timing
+      - name: The sparse solver is the one this runner should have
+        if: ${{ !cancelled() }}
+        run: python -m hertzforge check-solver
+
+  package:
+    name: package as ci.yml runs it (3.14, coverage, two arenas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash
@@ -19,25 +64,33 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.14'
-      - run: pip install -e '.[mcp,tdms]' pytest pytest-xdist pytest-cov jsonschema
-      - run: pip install 'escdf @ git+https://github.com/sandialabs/Engineering-Sciences-Common-Data-Format.git'
-      - run: bash scripts/fetch_testdata.sh
-      - name: The sheet, piece by piece, with the fonts named and without
-        run: |
-          set +e
-          python probe_sheet.py sheet_linux_named.json 2>&1 | tail -4 | cut -c1-300
-          sed -i 's/"Liberation Sans", Arial, //' src/hertzforge/report/page.py
-          python probe_sheet.py sheet_linux_plain.json 2>&1 | tail -4 | cut -c1-300
-          git checkout -- src/hertzforge/report/page.py
-          python probe_skew.py 2>&1 | grep "^pass\|^result" | cut -c1-400
-      - uses: actions/upload-artifact@v7
-        with:
-          name: sheet
-          path: sheet_linux_*.json
-      - name: The tests that failed on Linux
-        if: ${{ !cancelled() }}
+      - name: Install the package and its test tools
+        run: pip install -e '.[mcp,tdms]' pytest pytest-xdist pytest-cov jsonschema ruff
+      - name: Install the ESCDF reference implementation
+        run: pip install 'escdf @ git+https://github.com/sandialabs/Engineering-Sciences-Common-Data-Format.git'
+      - name: Lint every Python file in the repository
+        run: ruff check .
+      - name: No GPL package installed, every import accounted for
+        run: python tools/check_licenses.py --scope package
+      - name: Fetch the plate test data at the release the core came from
+        run: bash scripts/fetch_testdata.sh
+      - name: Install the toolchain rust-toolchain.toml names
+        run: rustup toolchain install --no-self-update
+      - name: Build the agent seat's test station
+        run: cargo build -p sds-control --example seat_test_service --locked
+      - name: Build the article model's exchange with the Python side
+        run: cargo build -p hertzforge-article-model --example model_exchange --locked
+      - name: Test
         env:
           MALLOC_ARENA_MAX: '2'
         run: |
+          eval "$LOGGER"
           set +e
-          python -m pytest tests/test_screening_skew.py tests/test_screening_drift.py tests/test_derivation_report.py tests/test_specify_sheet_walk.py tests/test_report_issue_form.py tests/test_report_run_judgments.py tests/test_report_identity.py tests/test_fatigue.py tests/service/test_operations_alone.py tests/test_damaged_files.py tests/test_reader_memory.py tests/test_escdf_objects.py tests/service/test_stopping.py tests/service/test_seeds.py tests/service/test_specify_record_edges.py -q -n 4 -rf --tb=short -p no:cacheprovider 2>&1 | grep -v "^>> " | tail -40
+          python -m pytest tests -q -n auto --durations=20 -m "not slow and not timing" --cov=hertzforge --cov-report= -rf --tb=short > out.txt 2>&1; code=$?
+          eval "$SHOW"; exit $code
+      - name: Coverage
+        if: ${{ !cancelled() }}
+        run: |
+          echo "coverage total: $(python -m coverage report --format=total)%"
+          python -m coverage report --sort=cover | head -40
+          python -m coverage report --fail-under=95 > /dev/null
